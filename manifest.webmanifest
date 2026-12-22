@@ -1,0 +1,8 @@
+{
+  "name": "Sprottes Auslaufkalender",
+  "short_name": "Sprotte",
+  "display": "standalone",
+  "background_color": "#114b5f",
+  "theme_color": "#114b5f",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
