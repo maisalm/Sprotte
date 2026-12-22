@@ -5,6 +5,11 @@
 <title>Sprottes Auslaufkalender</title>
 <meta name="claude:search" content="Ein Familienkalender, der regelt, wer mittags mit dem Hund rausgeht. Namensmarken werden auf Wochentage gezogen, einzelne Tage getauscht, offene Runden als Guthaben geführt. Petrolblauer Kopf mit gezeichnetem Labrador, darunter die Woche als Liste. Auch: Gassi-Plan, Hundekalender, Dienstplan.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Sprotte">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0c2129);--ink:light-dark(#0f2f3a,#eef5f6);--soft:light-dark(#55707a,#a3bcc4);--line:light-dark(#d3dfe2,#264650);--fill:light-dark(#eef4f5,#143440);--sea:#114b5f;--ball:#d8e84a;--link:light-dark(#114b5f,#d8e84a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -90,10 +95,11 @@ main{padding-block:20px 72px}
 #palette{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 #palette button,#planliste .m{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px;border-radius:23px;cursor:grab}
 #palette [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
-#planliste li{display:grid;grid-template-columns:108px minmax(0,1fr) 44px;align-items:center;gap:8px;min-height:56px;border-bottom:1px solid var(--line);padding-left:8px;border-radius:8px}
-#planliste li.ziel{background:var(--fill);box-shadow:inset 0 0 0 2px var(--link)}
-#planliste .m{justify-self:start}#planliste .platz{justify-self:start;color:var(--soft);border:2px dashed var(--line);border-radius:23px;padding:6px 16px}
-#planliste .x{font-size:22px;color:var(--soft)}
+#planliste li{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:2px 6px;padding:5px 0;border-bottom:1px solid var(--line)}
+#planliste .feld{display:flex;align-items:center;min-height:48px;border-radius:24px}#planliste .klein{grid-column:2/-1;padding:0 0 4px 4px}
+#planliste .ziel{background:var(--fill);box-shadow:inset 0 0 0 2px var(--link)}
+#planliste .platz{color:var(--soft);border:2px dashed var(--line);border-radius:23px;padding:6px 14px;font-size:15px;white-space:nowrap}
+#planliste .x{width:36px;flex:none;padding:0;font-size:22px;color:var(--soft)}
 .geist{position:fixed;z-index:50;pointer-events:none;box-shadow:0 8px 18px #0005;transform:translate(-50%,-70%) rotate(-3deg)}
 fieldset{border:0;padding:0;margin:20px 0}legend{font-weight:700;padding:0;margin-bottom:4px}
 .wahl{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.wahl input{width:20px;height:20px;accent-color:var(--sea);flex:none}
@@ -102,7 +108,7 @@ input[type=url]{width:100%;min-height:48px;padding:10px 12px;border:2px solid va
 </style>
 <section id="s-plan" hidden>
   <h2>Wer geht normalerweise?</h2>
-  <p class="soft">Zieh einen Namen auf einen Wochentag. Oder tippe erst auf den Namen, dann auf den Tag.</p>
+  <p class="soft">Zieh einen Namen auf einen Wochentag. Oder tippe erst auf den Namen, dann auf den Platz. Stehen zwei Namen an einem Tag, wechseln sie sich jede Woche ab. Der erste fängt an.</p>
   <div id="palette"></div><ul id="planliste"></ul>
   <fieldset><legend>Gilt ab</legend>
     <label class="wahl"><input type="radio" name="ab" id="ab1" value="heute" checked><span id="abheute"></span></label>
@@ -142,11 +148,26 @@ function kPlus(iso, n) {
 function kWochentag(iso) { return new Date(iso + 'T00:00:00Z').getUTCDay() || 7; } // 1 = Montag
 function kMontag(iso) { return kPlus(iso, 1 - kWochentag(iso)); }
 
-// Wer ist laut Grundplan dran? Jeder Grundplan gilt ab einem Datum, Vergangenes bleibt unverändert.
-function kGrund(z, iso) {
+// Ein Tag im Grundplan: 'Lisa' oder im Wochenwechsel 'Lisa / Theo ab 2026-12-28' (Lisa geht am 28.12., Theo eine Woche später)
+function kTag(text) {
+  var m = /^(\S+) \/ (\S+) ab (\d{4}-\d{2}-\d{2})$/.exec(text || '');
+  return m ? { a: m[1], b: m[2], ab: m[3] } : { a: text || '', b: '', ab: '' };
+}
+function kTagText(t) { return t.b ? t.a + ' / ' + t.b + ' ab ' + t.ab : t.a; }
+function kAmTag(text, iso) {
+  var t = kTag(text);
+  if (!t.b) return t.a;
+  return Math.round((Date.parse(iso) - Date.parse(t.ab)) / 604800000) % 2 === 0 ? t.a : t.b;
+}
+function kPlan(z, iso) {
   var plan = null;
   z.plaene.forEach(function (p) { if (p.ab <= iso && (!plan || p.ab >= plan.ab)) plan = p; });
-  return plan ? plan.tage[kWochentag(iso) - 1] || '' : '';
+  return plan;
+}
+// Wer ist laut Grundplan dran? Jeder Grundplan gilt ab einem Datum, Vergangenes bleibt unverändert.
+function kGrund(z, iso) {
+  var plan = kPlan(z, iso);
+  return plan ? kAmTag(plan.tage[kWochentag(iso) - 1], iso) : '';
 }
 // Ein Tausch gilt erst, wenn alle Beteiligten zugestimmt haben (leerer Stand = ältere Einträge ohne Bestätigung)
 function kGilt(t) { return !t.storniert && (!t.stand || t.stand === 'gilt'); }
@@ -209,7 +230,10 @@ function kAnwenden(z, b, id, zeit) {
   if (['tausch', 'bestaetigen', 'ablehnen', 'storno'].indexOf(b.aktion) >= 0 && !wer) throw new Error('Bitte zuerst auswählen, wer du bist.');
   if (b.aktion === 'plan') {
     if (!istDatum(b.ab) || !Array.isArray(b.tage) || b.tage.length !== 7 ||
-        !b.tage.every(function (p) { return p === '' || istPerson(p); })) throw new Error('Der Grundplan ist unvollständig.');
+        !b.tage.every(function (text, i) {
+          var t = kTag(text);
+          return t.b ? istPerson(t.a) && istPerson(t.b) && t.a !== t.b && istDatum(t.ab) && kWochentag(t.ab) === i + 1 : t.a === '' || istPerson(t.a);
+        })) throw new Error('Der Grundplan ist unvollständig.');
     z.plaene = z.plaene.filter(function (p) { return p.ab < b.ab; });
     z.plaene.push({ ab: b.ab, tage: b.tage.slice() });
   } else if (b.aktion === 'tausch') {
@@ -260,7 +284,7 @@ const marke = p => p ? `<span class="m ${esc(p)}">${esc(p)}</span>` : '<span cla
 let z = { plaene: [], tausche: [] }, geladen = false, beschaeftigt = false;
 let seite = 'woche', montag = kMontag(heute()), ich = PERSONEN.includes(merk.lies('ich')) ? merk.lies('ich') : '';
 if (DEMO && !ich) ich = 'Paula';
-let entwurf = Array(7).fill(''), entwurfOffen = false, gewaehlt = '', wahl = null;
+let entwurf = [], entwurfOffen = false, gewaehlt = '', wahl = null;
 
 /* ---- Verbindung: im Google-Script, als GitHub-Seite oder als Demo ---- */
 const imScript = typeof google !== 'undefined' && google.script && google.script.run;
@@ -274,7 +298,7 @@ if (!imScript && !DEMO) {
 function demoDaten() {
   const mo = kMontag(heute()), s = { plaene: [], tausche: [] };
   const b = (x, i) => kAnwenden(s, { aktion: 'tausch', wer: x.an1, ...x }, 'demo' + i, heute() + ' 08:15');
-  kAnwenden(s, { aktion: 'plan', ab: kPlus(mo, -14), tage: ['Lisa', 'Anja', 'Paula', 'Theo', 'Gregor', 'Anja', 'Gregor'] });
+  kAnwenden(s, { aktion: 'plan', ab: kPlus(mo, -14), tage: ['Lisa', 'Anja', 'Paula', 'Theo', 'Gregor', `Anja / Theo ab ${kPlus(mo, 5)}`, 'Gregor'] });
   b({ art: 'guthaben', datum1: kPlus(mo, -7), von1: 'Lisa', an1: 'Paula' }, 1);
   b({ art: 'tausch', datum1: kPlus(mo, 3), von1: 'Theo', an1: 'Lisa', datum2: kPlus(mo, 7) }, 2);
   b({ art: 'guthaben', datum1: kPlus(mo, 4), von1: 'Gregor', an1: 'Anja' }, 3);
@@ -287,9 +311,9 @@ async function senden(befehl) {
   let a;
   if (DEMO) {
     const k = JSON.parse(JSON.stringify(z));
-    if (befehl.aktion === 'laden') { if (geladen) return; let g; try { g = JSON.parse(merk.lies('demo2')) } catch (e) {} z = g || demoDaten(); geladen = true; return }
+    if (befehl.aktion === 'laden') { if (geladen) return; let g; try { g = JSON.parse(merk.lies('demo3')) } catch (e) {} z = g || demoDaten(); geladen = true; return }
     z = kAnwenden(k, JSON.parse(text), 't' + Date.now(), heute() + ' ' + new Date().toTimeString().slice(0, 5));
-    merk.setz('demo2', JSON.stringify(z)); return;
+    merk.setz('demo3', JSON.stringify(z)); return;
   }
   if (imScript) a = await new Promise((ok, nein) => google.script.run.withSuccessHandler(ok).withFailureHandler(nein).api(text));
   else a = await (await fetch(adresse, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text })).text();
@@ -333,7 +357,10 @@ function knoepfe(t) {
 const fuerMich = () => z.tausche.filter(t => kWartet(t) && kFehlt(t).includes(ich));
 function hinweis(iso) {
   const s = kSchritte(z, iso), l = s[s.length - 1];
-  if (!l) return '';
+  if (!l) {
+    const p = kPlan(z, iso), t = kTag(p ? p.tage[kWochentag(iso) - 1] : '');
+    return t.b ? `im Wechsel mit ${kDran(z, iso) === t.a ? t.b : t.a}` : '';
+  }
   if (l.t.art === 'uebernahme') return 'übernommen';
   if (l.t.art === 'guthaben') return `für ${l.von}, auf Guthaben`;
   return `für ${l.von}, Gegentag ${kurz(l.t.datum1 === iso ? l.t.datum2 : l.t.datum1)}`;
@@ -362,11 +389,23 @@ function zeichneKonto() {
     || '<li class="soft">Alles ausgeglichen. Niemand schuldet jemandem eine Runde.</li>';
   $('verlauf').innerHTML = z.tausche.slice().reverse().map(t => `<li><div class="${kGilt(t) || kWartet(t) ? '' : 'weg'}">${esc(tauschtext(t))}</div><div class="klein">${t.storniert ? 'Zurückgenommen' + (t.stornower ? ' von ' + esc(t.stornower) : '') : t.stand === 'abgelehnt' ? 'Abgelehnt von ' + esc(t.stornower) : kWartet(t) ? 'Wartet auf ' + esc(und(kFehlt(t))) : { tausch: 'Direkt getauscht', guthaben: 'Auf Guthaben', uebernahme: 'Freien Tag übernommen' }[t.art] || ''}. Eingetragen ${esc(kurz(t.eingetragen.slice(0, 10)))}${t.wer ? ' von ' + esc(t.wer) : ''}</div>${kWartet(t) ? knoepfe(t) : kDarfZurueck(z, t, ich) ? `<button class="leise" data-storno="${esc(t.id)}">Rückgängig machen</button>` : ''}</li>`).join('') || '<li class="soft">Noch nichts getauscht.</li>';
 }
+const planAb = () => $('ab2').checked ? kPlus(kMontag(heute()), 7) : heute();
+const ersterTag = i => kPlus(planAb(), (i + 1 - kWochentag(planAb()) + 7) % 7); // erster dieser Wochentage, für den der Plan gilt
+const fertigerTag = i => ({ ...entwurf[i], ab: entwurf[i].b ? entwurf[i].ab || ersterTag(i) : '' }); // unveränderte Paare behalten ihren Rhythmus
+function wechselText(i) {
+  const text = kTagText(fertigerTag(i)), d = ersterTag(i);
+  return [0, 7, 14].map(n => `${kAmTag(text, kPlus(d, n))} ${fmt(kPlus(d, n), { day: '2-digit', month: '2-digit' })}`).join(', ') + ' …';
+}
 function zeichnePlan() {
   const letzter = z.plaene.reduce((a, p) => !a || p.ab > a.ab ? p : a, null), h = heute();
-  if (!entwurfOffen) entwurf = letzter ? letzter.tage.slice() : Array(7).fill('');
+  if (!entwurfOffen) entwurf = TAGE.map((_, i) => kTag(letzter ? letzter.tage[i] : ''));
   $('palette').innerHTML = PERSONEN.map(p => `<button class="m ${p}" data-name="${p}" aria-pressed="${gewaehlt === p}">${p}</button>`).join('');
-  $('planliste').innerHTML = TAGE.map((t, i) => `<li data-platz="${i}"><b>${t}</b>${entwurf[i] ? `<button class="m ${entwurf[i]}" data-name="${entwurf[i]}" data-aus="${i}" aria-label="${t}: ${entwurf[i]}">${entwurf[i]}</button>` : `<button class="platz" aria-label="${t}: noch frei">frei</button>`}${entwurf[i] ? `<button class="x" data-weg="${i}" aria-label="${entwurf[i]} von ${t} entfernen">×</button>` : ''}</li>`).join('');
+  const feld = (i, s) => {
+    const t = entwurf[i], n = t[s], wo = `${TAGE[i]}, ${s === 'a' ? 'erste' : 'zweite'} Person`;
+    if (s === 'b' && !t.a) return '';
+    return `<div class="feld" data-platz="${i}${s}">${n ? `<button class="m ${n}" data-name="${n}" data-aus="${i}${s}" aria-label="${wo}: ${n}">${n}</button><button class="x" data-weg="${i}${s}" aria-label="${n} von ${TAGE[i]} entfernen">×</button>` : `<button class="platz" aria-label="${wo}: noch frei">${s === 'a' ? 'frei' : '+ Wechsel'}</button>`}</div>`;
+  };
+  $('planliste').innerHTML = TAGE.map((t, i) => `<li><b>${t.slice(0, 2)}</b>${feld(i, 'a')}${feld(i, 'b')}${entwurf[i].b ? `<span class="klein">${wechselText(i)}</span>` : ''}</li>`).join('');
   $('abheute').textContent = `heute, ${kurz(h)}`; $('abmontag').textContent = `nächstem Montag, ${kurz(kPlus(kMontag(h), 7))}`;
   $('planspeichern').disabled = !entwurfOffen;
   const kommend = z.tausche.filter(t => (kGilt(t) || kWartet(t)) && (t.datum1 >= h || t.datum2 >= h)).length;
@@ -428,7 +467,7 @@ function einloesen(a, b) {
 /* ---- Bedienung ---- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'), platz = e.target.closest('[data-platz]');
-  if (platz && !(b && b.dataset.weg)) { if (gewaehlt) setze(+platz.dataset.platz, gewaehlt); return }
+  if (platz && !(b && b.dataset.weg)) { if (gewaehlt) setze(platz.dataset.platz, gewaehlt); return }
   if (!b) { if (e.target === $('dlg')) $('dlg').close(); return }
   const d = b.dataset;
   if (d.seite || d.geh) { if (!geladen) return; seite = d.seite || d.geh; zeichne() }
@@ -444,7 +483,7 @@ document.addEventListener('click', e => {
   else if (d.wunsch) { const [t, p] = d.wunsch.split('|'); oeffne(t, p, 'guthaben') }
   else if (d.ein) { const w = () => einloesen(...d.ein.split('|')); if (ich) w(); else frageIch(w) }
   else if (d.name) { gewaehlt = gewaehlt === d.name ? '' : d.name; zeichnePlan(); document.querySelector(`#palette [data-name=${d.name}]`).focus() } // Tastatur
-  else if (d.weg) setze(+d.weg, '');
+  else if (d.weg) setze(d.weg, '');
   else if (d.ich) { ich = d.ich; merk.setz('ich', ich); zeichne() }
   else if (d.storno) { if (!d.sicher) { d.sicher = 1; b.textContent = 'Wirklich zurücknehmen?' } else tu({ aktion: 'storno', id: d.storno }, b, 'Zurückgenommen.') }
   else if (b.id === 'eintragen') { const von = kDran(z, wahl.tag); tu({ aktion: 'tausch', art: von ? wahl.art : 'uebernahme', datum1: wahl.tag, von1: von, an1: wahl.an, datum2: wahl.gegen }, b, () => { const t = z.tausche[z.tausche.length - 1]; return kWartet(t) ? `Eingetragen. Jetzt fehlt noch die Bestätigung von ${und(kFehlt(t))}.` : `Eingetragen: ${t.an1} geht ${kurz(t.datum1)}` }) }
@@ -452,14 +491,26 @@ document.addEventListener('click', e => {
   else if (b.id === 'vor') { montag = kPlus(montag, 7); zeichneWoche() }
   else if (b.id === 'zuheute') { montag = kMontag(heute()); zeichneWoche() }
   else if (b.id === 'planspeichern') {
-    const ab = $('ab2').checked ? kPlus(kMontag(heute()), 7) : heute();
-    tu({ aktion: 'plan', ab, tage: entwurf }, b, `Der Grundplan gilt ab ${kurz(ab)}`);
+    const ab = planAb();
+    tu({ aktion: 'plan', ab, tage: entwurf.map((_, i) => kTagText(fertigerTag(i))) }, b, `Der Grundplan gilt ab ${kurz(ab)}`);
   }
-  else if (b.id === 'demoneu') { z = demoDaten(); merk.setz('demo2', JSON.stringify(z)); entwurfOffen = false; zeichne() }
+  else if (b.id === 'demoneu') { z = demoDaten(); merk.setz('demo3', JSON.stringify(z)); entwurfOffen = false; zeichne() }
   else if (b.id === 'verbinden') { const u = $('adresse').value.trim(); if (!gueltig(u)) return melde('Das ist keine Web-App-Adresse. Sie beginnt mit https://script.google.com und endet auf /exec.'); adresse = u; merk.setz('adresse', u); start() }
   else if (b.id === 'kopieren') { const l = location.origin + location.pathname + '?google=' + encodeURIComponent(adresse); navigator.clipboard.writeText(l).then(() => melde('Link kopiert.'), () => melde(l)) }
 });
-function setze(i, p) { entwurf[i] = p; entwurfOffen = true; zeichnePlan() }
+function lege(ort, p) {
+  const t = { ...entwurf[ort[0]], [ort[1]]: p };
+  if (t.a === t.b) t.b = '';
+  if (!t.a) { t.a = t.b; t.b = '' }
+  const alt = z.plaene.length ? kTag(z.plaene.reduce((a, q) => q.ab > a.ab ? q : a).tage[ort[0]]) : {};
+  t.ab = t.a === alt.a && t.b === alt.b ? alt.ab : '';
+  entwurf[ort[0]] = t;
+}
+function setze(ort, p) {
+  if (p && ort[1] === 'b' && entwurf[ort[0]].a === p) return melde(`${p} steht an diesem Tag schon.`);
+  lege(ort, p); entwurfOffen = true; zeichnePlan();
+}
+document.querySelectorAll('[name=ab]').forEach(r => r.addEventListener('change', zeichnePlan));
 
 /* Ziehen mit Finger oder Maus */
 let zug = null;
@@ -485,9 +536,15 @@ document.addEventListener('pointerup', e => {
   geist.remove(); schlucken = true; setTimeout(() => schlucken = false, 60);
   const ziel = zielBei(e);
   if (!ziel) return zeichnePlan();
-  const i = +ziel.dataset.platz, vorher = entwurf[i];
-  if (aus !== undefined && +aus !== i) entwurf[aus] = vorher; // zwei belegte Tage tauschen
-  gewaehlt = ''; setze(i, name);
+  const ort = ziel.dataset.platz, vorher = entwurf[ort[0]][ort[1]];
+  if (aus === ort) return zeichnePlan();
+  gewaehlt = '';
+  if (aus && aus[0] === ort[0]) { // Reihenfolge am selben Tag umdrehen
+    if (vorher) { const t = entwurf[ort[0]]; lege(ort[0] + 'b', ''); lege(ort[0] + 'a', t.b); lege(ort[0] + 'b', t.a); entwurfOffen = true }
+    return zeichnePlan();
+  }
+  if (aus) lege(aus, vorher); // zwei belegte Plätze tauschen
+  setze(ort, name);
 });
 document.addEventListener('pointercancel', () => { zug?.geist?.remove(); zug = null; zeichnePlan() });
 document.addEventListener('click', e => { if (schlucken) { e.stopPropagation(); e.preventDefault(); schlucken = false } }, true);
@@ -499,7 +556,6 @@ function start() {
   if (!bereit) { $('s-woche').hidden = true; $('heute').textContent = 'Wer geht mit Sprotte?'; $('info').textContent = 'Einmal verbinden, dann geht es los.'; return }
   laden().then(() => { if (geladen && !ich) frageIch() });
 }
-if (!DEMO && !imScript) document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">');
 const auffrischen = () => { if (!document.hidden && geladen && !$('dlg').open && !zug) laden(true) };
 document.addEventListener('visibilitychange', auffrischen); setInterval(auffrischen, 60000);
 start();
