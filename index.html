@@ -61,6 +61,7 @@ main{padding-block:20px 72px}
 <div id="demo" hidden><div class="wrap"><span id="demotext"></span><button id="ichwechsel">Person wechseln</button><button id="demoneu">Zurücksetzen</button></div></div>
 <nav aria-label="Bereiche"><div class="wrap"><button data-seite="woche">Kalender<span class="zaehler" id="zaehler" hidden></span></button><button data-seite="konto">Guthaben</button><button data-seite="plan">Grundplan</button></div></nav>
 <main class="wrap">
+<div class="leer" id="veraltet" hidden><h3>Das Google-Script ist noch die alte Fassung</h3><p>In Apps Script den neuen Inhalt von Code.gs einfügen und speichern. Dann Deploy, Manage deployments, Stift, New version, Deploy. Bis dahin lässt sich ein Wochenwechsel nicht speichern.</p></div>
 <style>
 .wochenkopf{display:flex;align-items:center;gap:4px;margin-bottom:8px}.wochenkopf h2{flex:1}
 .pfeil{width:44px;border-radius:10px;background:var(--fill);font-size:22px;line-height:1}
@@ -139,6 +140,7 @@ dialog::backdrop{background:#06181fb0}.blatt{padding:20px 18px 24px}.blatt .oben
 <script>
 {
 /* ---- Regeln der App (identisch in Code.gs und index.html) ---- */
+var FASSUNG = 4; // Code.gs und index.html müssen dieselbe Fassung haben
 var PERSONEN = ['Paula', 'Theo', 'Lisa', 'Anja', 'Gregor'];
 
 function kPlus(iso, n) {
@@ -318,7 +320,8 @@ async function senden(befehl) {
   if (imScript) a = await new Promise((ok, nein) => google.script.run.withSuccessHandler(ok).withFailureHandler(nein).api(text));
   else a = await (await fetch(adresse, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text })).text();
   let r; try { r = JSON.parse(a) } catch (e) { throw new Error('Google hat nicht wie erwartet geantwortet. Ist der Zugriff der Web-App auf „Jeder“ gestellt?') }
-  if (!r.ok) throw new Error(r.fehler);
+  if (r.ok) $('veraltet').hidden = r.fassung >= FASSUNG;
+  if (!r.ok) throw new Error(r.fehler === 'Der Grundplan ist unvollständig.' && !$('veraltet').hidden ? 'Nicht gespeichert: Das Google-Script ist noch die alte Fassung.' : r.fehler);
   z = r.zustand; geladen = true;
 }
 let uhr;
